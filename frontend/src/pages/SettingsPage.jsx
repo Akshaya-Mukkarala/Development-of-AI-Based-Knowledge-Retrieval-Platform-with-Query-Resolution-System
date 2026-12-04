@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import ConfirmDialog from "../components/ConfirmDialog";
+import UserAvatar from "../components/UserAvatar";
 import {
   AlertCircleIcon,
   BellIcon,
@@ -31,6 +32,8 @@ const DEFAULT_NOTIFICATIONS = {
 
 export default function SettingsPage({
   user,
+  avatarUrl = null,
+  onOpenProfile,
   onUserUpdate,
   onLogout,
   theme,
@@ -309,6 +312,25 @@ export default function SettingsPage({
 
   return (
     <section className="settings-page-view" aria-label="Workspace settings">
+      <div className="settings-account-banner">
+        <div className="settings-account-identity">
+          <UserAvatar user={user} avatarUrl={avatarUrl} size="md" decorative />
+          <div className="settings-account-copy">
+            <strong>{user?.name || user?.email || "Account"}</strong>
+            <span>{user?.email || ""}</span>
+          </div>
+        </div>
+        {typeof onOpenProfile === "function" && (
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={onOpenProfile}
+          >
+            Manage Profile
+          </button>
+        )}
+      </div>
+
       <div className="settings-page-grid">
         {/* Appearance & Density */}
         <article className="saas-card">

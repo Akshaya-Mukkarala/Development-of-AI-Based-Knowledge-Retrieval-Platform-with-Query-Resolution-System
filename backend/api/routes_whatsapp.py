@@ -868,6 +868,54 @@ def generate_whatsapp_link_code(
             status_code=500,
             detail="Could not generate a WhatsApp linking code.",
         )
+def prepare_manual_whatsapp_retry(message_id: str) -> None:
+    """Reset retry eligibility for a user-initiated manual retry."""
+
+    db = SessionLocal()
+
+    try:
+        record = db.execute(
+            select(WhatsAppProcessedMessage).where(
+                WhatsAppProcessedMessage.message_id == message_id
+            )
+        ).scalar_one_or_none()
+
+        if record is None:
+            return
+
+        if record.status == "processing":
+            raise HTTPException(
+                status_code=409,
+                detail="WhatsApp message is already being processed.",
+            )
+
+        if record.status == "processed":
+            raise HTTPException(
+                status_code=409,
+                detail="WhatsApp message has already been processed.",
+            )
+
+        record.retry_count = min(int(record.retry_count or 0), 2)
+        record.next_retry_at = None
+        record.last_error = None
+        db.commit()
+
+    except HTTPException:
+        db.rollback()
+        raise
+
+    except Exception:
+        db.rollback()
+        logger.exception(
+            "Could not prepare manual retry for message: %s",
+            message_id,
+        )
+        raise
+
+    finally:
+        db.close()
+
+
 @router.post("/retry/{message_id}", status_code=202)
 def retry_whatsapp_message_endpoint(
     message_id: str,
@@ -890,6 +938,8 @@ def retry_whatsapp_message_endpoint(
             detail="You cannot retry this message.",
         )
 
+    prepare_manual_whatsapp_retry(message_id)
+
     background_tasks.add_task(
         retry_whatsapp_message,
         message_id,
@@ -899,6 +949,55 @@ def retry_whatsapp_message_endpoint(
         "success": True,
         "status": "queued",
         "message": "WhatsApp message retry has been queued.",
+    }
+
+
+@router.delete("/retry/{message_id}")
+def dismiss_whatsapp_failed_message_endpoint(
+    message_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Allow an authenticated user to clear a failed WhatsApp delivery entry."""
+
+    owner_id = get_whatsapp_retry_owner(message_id)
+
+    if owner_id is None:
+        raise HTTPException(
+            status_code=404,
+            detail="WhatsApp message not found.",
+        )
+
+    if owner_id != current_user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="You cannot modify this message.",
+        )
+
+    record = db.scalar(
+        select(WhatsAppProcessedMessage).where(
+            WhatsAppProcessedMessage.message_id == message_id
+        )
+    )
+
+    if record is None:
+        raise HTTPException(
+            status_code=404,
+            detail="WhatsApp message not found.",
+        )
+
+    if record.status == "processing":
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot dismiss a WhatsApp message while it is processing.",
+        )
+
+    db.delete(record)
+    db.commit()
+
+    return {
+        "success": True,
+        "message": "Failed WhatsApp message entry cleared.",
     }
 
 

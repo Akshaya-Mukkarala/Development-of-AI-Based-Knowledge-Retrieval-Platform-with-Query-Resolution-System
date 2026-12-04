@@ -133,6 +133,7 @@ export default function App() {
   async function handleLogin(loggedInUser) {
     setSessionNotice("");
     setUser(loggedInUser);
+    loadAvatar(Boolean(loggedInUser?.has_avatar));
     try {
       const freshUser = await getCurrentUser();
       setUser(freshUser);

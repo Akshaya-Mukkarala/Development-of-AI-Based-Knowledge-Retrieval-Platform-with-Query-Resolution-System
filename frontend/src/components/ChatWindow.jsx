@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 
 import AgentMonitor from "./AgentMonitor";
 import ConfirmDialog from "./ConfirmDialog";
+import UserAvatar from "./UserAvatar";
 import {
   ActivityIcon,
   ChartIcon,
@@ -109,6 +110,8 @@ function createFreshAgents() {
 }
 
 export default function ChatWindow({
+  user = null,
+  avatarUrl = null,
   selectedDocument,
   onSelectDocument,
   documents = [],
@@ -1043,11 +1046,22 @@ export default function ChatWindow({
             >
               <div className="message-header-row">
                 <div className="message-role">
-                  <span className="message-avatar" aria-hidden="true">
-                    {message.role === "user" ? "Y" : <SparklesIcon size={13} />}
-                  </span>
+                  {message.role === "user" ? (
+                    <UserAvatar
+                      user={user}
+                      avatarUrl={avatarUrl}
+                      size="xs"
+                      decorative
+                    />
+                  ) : (
+                    <span className="message-avatar" aria-hidden="true">
+                      <SparklesIcon size={13} />
+                    </span>
+                  )}
                   <span>
-                    {message.role === "user" ? "You" : "IntelliQuery"}
+                    {message.role === "user"
+                      ? user?.name?.trim() || "You"
+                      : "IntelliQuery"}
                   </span>
                 </div>
 

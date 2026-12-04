@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ConfirmDialog from "./ConfirmDialog";
 import {
   AlertCircleIcon,
@@ -8,8 +8,10 @@ import {
   LockIcon,
   MessageIcon,
   RefreshIcon,
+  TrashIcon,
 } from "./Icons";
 import {
+  dismissWhatsAppFailedMessage,
   generateWhatsAppLinkCode,
   getWhatsAppStatus,
   retryWhatsAppMessage,
@@ -32,29 +34,61 @@ export default function WhatsAppView({ onToast }) {
 
   const [retryMessageId, setRetryMessageId] = useState("");
   const [retryingId, setRetryingId] = useState(null);
+  const [dismissingId, setDismissingId] = useState(null);
   const [retryResult, setRetryResult] = useState("");
   const [retryError, setRetryError] = useState("");
+  const [pollingActive, setPollingActive] = useState(false);
+  const pollTimerRef = useRef(null);
 
-  const loadStatus = useCallback(async () => {
-    setStatusLoading(true);
+  const loadStatus = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setStatusLoading(true);
+    }
     setStatusError("");
     try {
       const result = await getWhatsAppStatus();
       setStatusData(result);
     } catch (err) {
-      setStatusError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load WhatsApp connection status."
-      );
+      if (!silent) {
+        setStatusError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load WhatsApp connection status."
+        );
+      }
     } finally {
-      setStatusLoading(false);
+      if (!silent) {
+        setStatusLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadStatus();
+    return () => {
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+    };
   }, [loadStatus]);
+
+  const isLinked = Boolean(statusData?.linked);
+  const failedMessages = statusData?.failed_messages || [];
+  const hasProcessingMessages = failedMessages.some(
+    (msg) => msg.status === "processing"
+  );
+
+  useEffect(() => {
+    if (!pollingActive && !hasProcessingMessages) {
+      return undefined;
+    }
+
+    const intervalId = setInterval(() => {
+      loadStatus({ silent: true });
+    }, 2500);
+
+    return () => clearInterval(intervalId);
+  }, [pollingActive, hasProcessingMessages, loadStatus]);
 
   async function handleGenerateLinkCode() {
     setLinkLoading(true);
@@ -129,7 +163,7 @@ export default function WhatsAppView({ onToast }) {
 
   async function queueRetry(messageId) {
     const cleaned = messageId.trim();
-    if (!cleaned || retryingId) return;
+    if (!cleaned || retryingId || dismissingId) return;
 
     setRetryingId(cleaned);
     setRetryResult("");
@@ -143,7 +177,15 @@ export default function WhatsAppView({ onToast }) {
       if (cleaned === retryMessageId.trim()) {
         setRetryMessageId("");
       }
-      await loadStatus();
+      await loadStatus({ silent: true });
+      setPollingActive(true);
+      if (pollTimerRef.current) {
+        clearTimeout(pollTimerRef.current);
+      }
+      pollTimerRef.current = setTimeout(() => {
+        setPollingActive(false);
+        loadStatus({ silent: true });
+      }, 15000);
       onToast?.({
         variant: "success",
         title: "Retry queued",
@@ -159,8 +201,30 @@ export default function WhatsAppView({ onToast }) {
     }
   }
 
-  const isLinked = Boolean(statusData?.linked);
-  const failedMessages = statusData?.failed_messages || [];
+  async function handleDismissMessage(messageId) {
+    if (!messageId || dismissingId || retryingId) return;
+
+    setDismissingId(messageId);
+    setRetryError("");
+    setRetryResult("");
+
+    try {
+      const result = await dismissWhatsAppFailedMessage(messageId);
+      await loadStatus({ silent: true });
+      onToast?.({
+        variant: "info",
+        title: "Delivery entry cleared",
+        message: result.message || "Failed message removed from list.",
+        category: "document",
+      });
+    } catch (error) {
+      setRetryError(
+        error.message || "Unable to clear this WhatsApp message entry."
+      );
+    } finally {
+      setDismissingId(null);
+    }
+  }
 
   return (
     <section className="workspace-whatsapp-view" aria-label="WhatsApp integration">
@@ -344,6 +408,19 @@ export default function WhatsAppView({ onToast }) {
                 re-queue failed messages.
               </p>
             </div>
+            <button
+              type="button"
+              className="btn-ghost-sm"
+              onClick={() => loadStatus()}
+              disabled={statusLoading}
+              title="Refresh delivery queue"
+            >
+              <RefreshIcon
+                size={13}
+                className={statusLoading || hasProcessingMessages ? "spin-icon" : ""}
+              />
+              <span>Refresh</span>
+            </button>
           </div>
 
           {failedMessages.length > 0 ? (
@@ -357,9 +434,17 @@ export default function WhatsAppView({ onToast }) {
                         msg.status === "processing" ? "running" : "error"
                       }`}
                     >
-                      {msg.status} (retries: {msg.retry_count})
+                      {msg.status} (retries: {msg.retry_count}/3)
                     </span>
                   </div>
+                  {msg.created_at && (
+                    <p className="wa-failed-meta">
+                      Recorded {new Date(msg.created_at).toLocaleString()}
+                      {msg.retry_count >= 3 && msg.status === "failed"
+                        ? " · Automatic retries exhausted (manual retry resets attempt)"
+                        : ""}
+                    </p>
+                  )}
                   {msg.last_error && (
                     <p className="wa-failed-error">{msg.last_error}</p>
                   )}
@@ -368,22 +453,46 @@ export default function WhatsAppView({ onToast }) {
                       type="button"
                       className="btn-secondary"
                       disabled={
-                        Boolean(retryingId) || msg.status === "processing"
+                        Boolean(retryingId) ||
+                        Boolean(dismissingId) ||
+                        msg.status === "processing"
                       }
                       onClick={() => queueRetry(msg.message_id)}
                     >
                       <RefreshIcon
                         size={13}
                         className={
-                          retryingId === msg.message_id ? "spin-icon" : ""
+                          retryingId === msg.message_id ||
+                          msg.status === "processing"
+                            ? "spin-icon"
+                            : ""
                         }
                       />
                       <span>
                         {retryingId === msg.message_id
                           ? "Queuing..."
-                          : "Retry message"}
+                          : msg.status === "processing"
+                            ? "Processing..."
+                            : "Retry message"}
                       </span>
                     </button>
+
+                    {msg.status !== "processing" && (
+                      <button
+                        type="button"
+                        className="btn-ghost-sm danger"
+                        disabled={Boolean(dismissingId) || Boolean(retryingId)}
+                        onClick={() => handleDismissMessage(msg.message_id)}
+                        title="Dismiss failed message"
+                      >
+                        <TrashIcon size={13} />
+                        <span>
+                          {dismissingId === msg.message_id
+                            ? "Clearing..."
+                            : "Dismiss"}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </li>
               ))}

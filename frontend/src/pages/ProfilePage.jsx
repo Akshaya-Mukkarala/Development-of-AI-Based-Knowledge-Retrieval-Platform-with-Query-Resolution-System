@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import ConfirmDialog from "../components/ConfirmDialog";
+import UserAvatar from "../components/UserAvatar";
 import {
   AlertCircleIcon,
   CalendarIcon,
@@ -240,8 +241,8 @@ export default function ProfilePage({
     }
   }
 
-  const displayedName = profile?.name || user?.name || "User";
-  const userInitial = displayedName.charAt(0).toUpperCase();
+  const activeProfile = profile || user;
+  const displayedName = activeProfile?.name || activeProfile?.email || "Account";
   const activeAvatarSrc = avatarPreviewUrl || avatarUrl;
   const hasUnsavedProfile =
     name.trim() !== (profile?.name || "") ||
@@ -253,19 +254,13 @@ export default function ProfilePage({
         {/* Profile Overview & Avatar Management */}
         <article className="saas-card profile-summary-card">
           <div className="profile-avatar-header">
-            <div className="profile-avatar-frame">
-              {activeAvatarSrc ? (
-                <img
-                  src={activeAvatarSrc}
-                  alt={`${displayedName} avatar`}
-                  className="profile-avatar-img"
-                />
-              ) : (
-                <span className="profile-avatar-fallback" aria-hidden="true">
-                  {userInitial}
-                </span>
-              )}
-            </div>
+            <UserAvatar
+              user={activeProfile}
+              avatarUrl={activeAvatarSrc}
+              size="lg"
+              alt={`${displayedName} avatar`}
+              className="profile-avatar-frame"
+            />
 
             <div className="profile-identity-meta">
               <div className="profile-name-row">

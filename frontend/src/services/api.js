@@ -315,6 +315,7 @@ export async function getWhatsAppStatus() {
   const headers = authHeaders();
   const response = await fetch(`${API_BASE_URL}/api/whatsapp/status`, {
     headers,
+    cache: "no-store",
   });
   return readResponse(response, { hadAuthHeader: Boolean(headers.Authorization) });
 }
@@ -351,6 +352,19 @@ export async function retryWhatsAppMessage(messageId) {
         "Content-Type": "application/json",
         ...headers,
       },
+    }
+  );
+
+  return readResponse(response, { hadAuthHeader: Boolean(headers.Authorization) });
+}
+
+export async function dismissWhatsAppFailedMessage(messageId) {
+  const headers = authHeaders();
+  const response = await fetch(
+    `${API_BASE_URL}/api/whatsapp/retry/${encodeURIComponent(messageId)}`,
+    {
+      method: "DELETE",
+      headers,
     }
   );
 

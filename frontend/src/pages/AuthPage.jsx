@@ -658,7 +658,7 @@ export default function AuthPage({ onLogin, initialNotice = "" }) {
                           maxLength={100}
                           autoComplete="name"
                           required
-                          placeholder="Alex Morgan"
+                          placeholder="Enter your full name"
                         />
                       </div>
                     </label>

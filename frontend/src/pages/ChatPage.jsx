@@ -5,6 +5,7 @@ import ContextPanel from "../components/ContextPanel";
 import FileUploader from "../components/FileUploader";
 import OverviewDashboard from "../components/OverviewDashboard";
 import ToastContainer from "../components/ToastContainer";
+import UserAvatar from "../components/UserAvatar";
 import WhatsAppView from "../components/WhatsAppView";
 import AnalyticsPage from "./AnalyticsPage";
 import HelpPage from "./HelpPage";
@@ -677,10 +678,6 @@ export default function ChatPage({
     };
   })();
 
-  const userInitial = (user?.name || user?.email || "U")
-    .charAt(0)
-    .toUpperCase();
-
   const isCollapsedDesktop = !isDrawerViewport && sidebarCollapsed;
 
   return (
@@ -846,22 +843,18 @@ export default function ChatPage({
             title="Open profile"
             aria-label="Open user profile"
           >
-            <div className="workspace-avatar" aria-hidden="true">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt=""
-                  className="workspace-avatar-img"
-                />
-              ) : (
-                userInitial
-              )}
-            </div>
+            <UserAvatar
+              user={user}
+              avatarUrl={avatarUrl}
+              size="sm"
+              decorative
+              className="workspace-avatar"
+            />
             {!isCollapsedDesktop && (
               <>
                 <div className="workspace-user-info">
-                  <strong>{user?.name || "User"}</strong>
-                  <span>{user?.email}</span>
+                  <strong>{user?.name || user?.email || "Account"}</strong>
+                  <span>{user?.email || ""}</span>
                 </div>
                 <ChevronRightIcon
                   size={15}
@@ -1013,17 +1006,13 @@ export default function ChatPage({
               className="workspace-topbar-avatar-btn"
               onClick={() => navigateTo("profile")}
               aria-label="Open profile"
-              title="Profile"
+              title={
+                user?.name
+                  ? `${user.name}${user.email ? ` (${user.email})` : ""}`
+                  : user?.email || "Profile"
+              }
             >
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt=""
-                  className="workspace-avatar-img"
-                />
-              ) : (
-                userInitial
-              )}
+              <UserAvatar user={user} avatarUrl={avatarUrl} size="sm" decorative />
             </button>
           </div>
         </header>
@@ -1087,6 +1076,8 @@ export default function ChatPage({
               <h1 className="visually-hidden">Chat Workspace</h1>
               <ChatWindow
                 key={chatSessionKey}
+                user={user}
+                avatarUrl={avatarUrl}
                 selectedDocument={selectedDocument}
                 onSelectDocument={setSelectedDocument}
                 documents={uploadedDocuments}
@@ -1165,6 +1156,8 @@ export default function ChatPage({
             {activeView === "settings" && (
               <SettingsPage
                 user={user}
+                avatarUrl={avatarUrl}
+                onOpenProfile={() => navigateTo("profile")}
                 onUserUpdate={onUserUpdate}
                 onLogout={onLogout}
                 theme={theme}
