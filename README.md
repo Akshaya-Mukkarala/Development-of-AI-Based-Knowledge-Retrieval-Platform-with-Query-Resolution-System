@@ -2,6 +2,8 @@
 
 IntelliQuery is a full-stack document intelligence and structured data analytics platform built with **FastAPI** and **React + Vite**. Authenticated users can upload PDF, DOCX, TXT, Markdown, and CSV files, run semantic document Q&A with source citations via **FAISS**, compute deterministic **pandas** analytics across CSV datasets, manage multi-turn workspace conversations, and connect a **WhatsApp Cloud API** workflow.
 
+**Live Render Backend API:** https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/ (`GET /health`, Swagger UI at `/docs`)
+
 ---
 
 ## Project Overview
@@ -356,7 +358,7 @@ Swagger / OpenAPI documentation is served automatically at **`/docs`** when the 
 | `WHATSAPP_APP_SECRET` | Meta app secret used for `X-Hub-Signature-256` verification | Optional | `your-whatsapp-app-secret` |
 | `WHATSAPP_API_VERSION` | Meta Graph API version | Optional (default: `v27.0`) | `v27.0` |
 | `WHATSAPP_RETRY_ENCRYPTION_KEY` | Fernet symmetric key for encrypted WhatsApp retry payloads | Optional | `base64-encoded-32-byte-fernet-key` |
-| `VITE_API_BASE_URL` | Frontend API origin consumed by Vite (`frontend/.env`) | Optional (default: `http://127.0.0.1:8000`) | `https://your-api.onrender.com` |
+| `VITE_API_BASE_URL` | Frontend API origin consumed by Vite (`frontend/.env`) | Optional (default: `http://127.0.0.1:8000`) | `https://ai-powered-intelligent-query-resolution-cgeo.onrender.com` |
 
 ---
 
@@ -393,6 +395,11 @@ npm run build
 ### Backend (Docker / Render)
 The repository includes [deploy/Dockerfile](deploy/Dockerfile) (`python:3.12-slim`, exposing port `${PORT:-8000}` and running `uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}`) and [docker-compose.yml](docker-compose.yml).
 
+- **Render Backend URL:** https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/
+- **Health Check:** `https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/health`
+- **API Docs (Swagger UI):** `https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/docs`
+- **WhatsApp Webhook Callback URL:** `https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/api/whatsapp/webhook`
+
 For Render or containerized cloud deployments:
 1. Mount a persistent disk (for example `/var/data`) and set `APP_DATA_DIR` and `APP_STORAGE_DIR` to directories on that persistent volume so uploaded documents, user avatars, and FAISS index/metadata files survive restarts.
 2. Configure `DATABASE_URL` pointing to managed PostgreSQL (Render `postgres://` URLs are automatically normalized to `postgresql+psycopg2://` in `backend/database/connection.py`).
@@ -402,7 +409,7 @@ For Render or containerized cloud deployments:
 
 ### Frontend (Vercel / Static Host)
 1. Set root directory to `frontend`, build command `npm run build`, and output directory `dist`.
-2. Set `VITE_API_BASE_URL` to your deployed FastAPI backend HTTPS URL before building.
+2. Set `VITE_API_BASE_URL=https://ai-powered-intelligent-query-resolution-cgeo.onrender.com` before building.
 
 *(Note: AWS infrastructure manifests in `deploy/aws/` are not configured yet; see [deploy/aws/README.md](deploy/aws/README.md).)*
 
@@ -439,10 +446,8 @@ No screenshot image files are currently committed in this repository. UI verific
 
 ---
 
-## License and Contribution
+## License and Usage Restrictions
 
-This project is licensed under the **MIT License** — see [LICENSE](LICENSE).
+**All Rights Reserved** — Copyright (c) 2026 Mukesh Burdak. See [LICENSE](LICENSE).
 
-Contributions are welcome via feature branches and pull requests:
-1. Keep `.env`, uploaded user files, local databases, and generated indexes outside Git.
-2. Run `python -m pytest -q` and `npm run build` (inside `frontend/`) before opening a pull request.
+No permission is granted to copy, modify, redistribute, sublicense, sell, or deploy any part of this codebase without prior written authorization from the copyright holder.
