@@ -446,8 +446,10 @@ No screenshot image files are currently committed in this repository. UI verific
 
 ---
 
-## License and Usage Restrictions
+## License and Contribution
 
-**All Rights Reserved** — Copyright (c) 2026 Mukesh Burdak. See [LICENSE](LICENSE).
+This project is licensed under the **MIT License** — see [LICENSE](LICENSE).
 
-No permission is granted to copy, modify, redistribute, sublicense, sell, or deploy any part of this codebase without prior written authorization from the copyright holder.
+Contributions are welcome via feature branches and pull requests:
+1. Keep `.env`, uploaded user files, local databases, and generated indexes outside Git.
+2. Run `python -m pytest -q` and `npm run build` (inside `frontend/`) before opening a pull request.
