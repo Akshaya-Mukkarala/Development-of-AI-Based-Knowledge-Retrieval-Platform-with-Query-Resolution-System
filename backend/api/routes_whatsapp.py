@@ -44,9 +44,22 @@ from backend.config import (
     MAX_UPLOAD_SIZE_MB,
     SAMPLE_DOCUMENTS_DIR,
 )
+from backend.agents.transcription_agent import (
+    transcribe_whatsapp_audio,
+    SUPPORTED_AUDIO_TYPES,
+)
 from backend.ingestion.ingestion_pipeline import ingest_file
 from backend.retrieval.vector_store import vector_store
 from cryptography.fernet import Fernet, InvalidToken
+
+from backend.ingestion.document_registry import (
+    calculate_file_hash,
+    find_existing_document,
+    mark_document_processed,
+    release_document_reservation,
+    reserve_document,
+    register_document,
+)
 
 router = APIRouter(prefix="/api/whatsapp", tags=["WhatsApp"])
 
@@ -237,6 +250,55 @@ def retry_whatsapp_message(message_id: str) -> bool:
                 user_id,
                 message_id=message_id,
             )
+        
+        elif message_type == "audio":
+            media_id = payload.get("media_id")
+            mime_type = payload.get("mime_type")
+
+            if not media_id or not mime_type:
+                raise ValueError(
+                    "Retry audio details are missing."
+                )
+
+            # Download the original WhatsApp audio.
+            audio_bytes = download_whatsapp_audio(
+                media_id=media_id,
+                mime_type=mime_type,
+            )
+
+            normalized_mime_type = (
+                mime_type.split(";", 1)[0].strip().lower()
+            )
+
+            # Transcribe using the existing Gemini agent.
+            transcript = transcribe_whatsapp_audio(
+                audio_bytes=audio_bytes,
+                mime_type=normalized_mime_type,
+            ).strip()
+
+            if not transcript:
+                raise ValueError(
+                    "No speech could be identified in the audio."
+                )
+
+            # Save the transcript before processing the question.
+            # Future retries will use the text payload.
+            update_whatsapp_retry_payload(
+                message_id,
+                {
+                    "type": "text",
+                    "sender": sender,
+                    "user_id": user_id,
+                    "question": transcript,
+                },
+            )
+
+            success = process_incoming_message(
+                sender,
+                transcript,
+                user_id,
+            )
+
 
         else:
             raise ValueError(
@@ -572,6 +634,51 @@ def get_whatsapp_retry_payload(message_id: str) -> dict | None:
     finally:
         db.close()
 
+def update_whatsapp_retry_payload(
+    message_id: str,
+    payload: dict,
+) -> None:
+    """Encrypt and update an existing WhatsApp retry payload."""
+
+    if not isinstance(payload, dict):
+        raise ValueError("Retry payload must be a dictionary.")
+
+    encrypted_payload = encrypt_retry_payload(payload)
+    db = SessionLocal()
+
+    try:
+        result = db.execute(
+            update(WhatsAppProcessedMessage)
+            .where(
+                WhatsAppProcessedMessage.message_id == message_id
+            )
+            .values(
+                retry_payload=encrypted_payload,
+            )
+        )
+
+        if result.rowcount != 1:
+            raise ValueError(
+                f"WhatsApp message not found: {message_id}"
+            )
+
+        db.commit()
+
+        logger.info(
+            "Encrypted WhatsApp retry payload updated: %s",
+            message_id,
+        )
+
+    except Exception:
+        db.rollback()
+        logger.exception(
+            "Could not update WhatsApp retry payload."
+        )
+        raise
+
+    finally:
+        db.close()
+
 def get_whatsapp_retry_owner(message_id: str) -> int | None:
     """Return the application user ID associated with a retry message."""
 
@@ -792,6 +899,117 @@ def retry_whatsapp_message_endpoint(
         "success": True,
         "status": "queued",
         "message": "WhatsApp message retry has been queued.",
+    }
+
+
+def _mask_whatsapp_phone(phone: str | None) -> str | None:
+    if not phone:
+        return None
+    if len(phone) <= 4:
+        return "****"
+    return f"{'*' * (len(phone) - 4)}{phone[-4:]}"
+
+
+@router.get("/status")
+def get_whatsapp_status(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return safe WhatsApp linking status and retryable failed message summaries."""
+
+    account = db.scalar(
+        select(WhatsAppAccount).where(
+            WhatsAppAccount.user_id == current_user.id,
+            WhatsAppAccount.is_verified.is_(True),
+        )
+    )
+
+    now = datetime.now(timezone.utc)
+    active_token = db.scalar(
+        select(WhatsAppLinkToken)
+        .where(
+            WhatsAppLinkToken.user_id == current_user.id,
+            WhatsAppLinkToken.used_at.is_(None),
+        )
+        .order_by(WhatsAppLinkToken.created_at.desc())
+        .limit(1)
+    )
+
+    pending_expires_at = None
+    if active_token is not None and active_token.expires_at is not None:
+        expiry = active_token.expires_at
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry > now:
+            pending_expires_at = expiry.isoformat()
+
+    recent_messages = db.scalars(
+        select(WhatsAppProcessedMessage)
+        .where(WhatsAppProcessedMessage.status.in_(["failed", "processing"]))
+        .order_by(WhatsAppProcessedMessage.created_at.desc())
+        .limit(30)
+    ).all()
+
+    failed_messages = []
+    for msg in recent_messages:
+        try:
+            if get_whatsapp_retry_owner(msg.message_id) == current_user.id:
+                failed_messages.append({
+                    "message_id": msg.message_id,
+                    "status": msg.status,
+                    "retry_count": msg.retry_count,
+                    "last_error": msg.last_error,
+                    "next_retry_at": (
+                        msg.next_retry_at.isoformat()
+                        if msg.next_retry_at
+                        else None
+                    ),
+                    "created_at": (
+                        msg.created_at.isoformat()
+                        if msg.created_at
+                        else None
+                    ),
+                })
+        except Exception:
+            continue
+
+    return {
+        "linked": account is not None,
+        "masked_phone": _mask_whatsapp_phone(
+            account.phone_number if account else None
+        ),
+        "linked_at": (
+            account.created_at.isoformat()
+            if account and account.created_at
+            else None
+        ),
+        "pending_code_expires_at": pending_expires_at,
+        "failed_messages": failed_messages,
+    }
+
+
+@router.delete("/link")
+def unlink_whatsapp_account(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Unlink the authenticated user's WhatsApp account."""
+
+    deleted_result = db.execute(
+        delete(WhatsAppAccount).where(
+            WhatsAppAccount.user_id == current_user.id
+        )
+    )
+    db.execute(
+        delete(WhatsAppLinkToken).where(
+            WhatsAppLinkToken.user_id == current_user.id,
+            WhatsAppLinkToken.used_at.is_(None),
+        )
+    )
+    db.commit()
+
+    return {
+        "unlinked": deleted_result.rowcount > 0,
     }
 
 # --------------------------------------------------
@@ -1049,6 +1267,57 @@ def get_whatsapp_media_url(media_id: str) -> str:
     return media_url
 
 
+def download_whatsapp_audio(
+    media_id: str,
+    mime_type: str,
+) -> bytes:
+    """Download and validate an incoming WhatsApp audio message."""
+
+    if not media_id:
+        raise ValueError("WhatsApp audio media ID is missing.")
+
+    normalized_mime_type = (
+        mime_type.split(";", 1)[0].strip().lower()
+    )
+
+    if normalized_mime_type not in SUPPORTED_AUDIO_TYPES:
+        raise ValueError(
+            f"Unsupported WhatsApp audio format: {normalized_mime_type}"
+        )
+
+    media_url = get_whatsapp_media_url(media_id)
+
+    req = urllib.request.Request(
+        media_url,
+        headers={
+            "Authorization": f"Bearer {ACCESS_TOKEN}",
+        },
+        method="GET",
+    )
+
+    with urllib.request.urlopen(req, timeout=60) as response:
+        content_length = response.headers.get("Content-Length")
+
+        if (
+            content_length
+            and int(content_length) > MAX_UPLOAD_BYTES
+        ):
+            raise ValueError(
+                f"Audio exceeds {MAX_UPLOAD_SIZE_MB} MB."
+            )
+
+        content = response.read(MAX_UPLOAD_BYTES + 1)
+
+    if not content:
+        raise ValueError("Downloaded WhatsApp audio is empty.")
+
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise ValueError(
+            f"Audio exceeds {MAX_UPLOAD_SIZE_MB} MB."
+        )
+
+    return content
+
 # --------------------------------------------------
 # DOWNLOAD WHATSAPP DOCUMENT
 # --------------------------------------------------
@@ -1115,6 +1384,7 @@ def download_whatsapp_document(
 # --------------------------------------------------
 
 
+
 def process_incoming_document(
     sender: str,
     media_id: str,
@@ -1123,6 +1393,10 @@ def process_incoming_document(
     message_id: str | None = None,
 ):
     destination = None
+    db = None
+    reservation = None
+    reservation_created = False
+    indexing_started = False
 
     try:
         original_filename = Path(filename).name
@@ -1152,7 +1426,6 @@ def process_incoming_document(
                 "Reusing cached WhatsApp document for user ID %s.",
                 user_id,
             )
-
         else:
             logger.info(
                 "Downloading WhatsApp document: %s",
@@ -1164,6 +1437,9 @@ def process_incoming_document(
                 filename=original_filename,
             )
 
+            if not content:
+                raise ValueError("The downloaded document is empty.")
+
             destination.write_bytes(content)
 
         logger.info(
@@ -1171,7 +1447,59 @@ def process_incoming_document(
             user_id,
         )
 
-        # Reuse existing ingestion pipeline.
+        # Calculate the hash from the original file bytes.
+        file_hash = calculate_file_hash(destination.read_bytes())
+
+        db = SessionLocal()
+
+        # Reserve the document BEFORE ingestion and FAISS indexing.
+        reservation, reservation_created = reserve_document(
+            db=db,
+            user_id=user_id,
+            file_hash=file_hash,
+            document_id=stored_filename,
+            original_filename=original_filename,
+        )
+
+        # Another request already owns this document reservation.
+        if not reservation_created:
+            logger.info(
+                "Existing WhatsApp document reservation found. "
+                "User ID: %s, document: %s, status: %s",
+                user_id,
+                reservation.document_id,
+                reservation.status,
+            )
+
+            # Remove only a separate duplicate cache file.
+            # Never delete the original registered document.
+            if reservation.document_id != stored_filename:
+                destination.unlink(missing_ok=True)
+
+            if reservation.status == "processing":
+                send_whatsapp_message(
+                    sender,
+                    (
+                        "This document is already being processed.\n\n"
+                        "Please wait before trying again."
+                    ),
+                )
+            else:
+                send_whatsapp_message(
+                    sender,
+                    (
+                        "This document has already been uploaded!\n\n"
+                        f"Original file: "
+                        f"{reservation.original_filename}\n"
+                        "No duplicate document was indexed.\n\n"
+                        "You can ask questions about the existing "
+                        "document directly in this WhatsApp chat."
+                    ),
+                )
+
+            return True
+
+        # Only the request that created the reservation can index it.
         result = ingest_file(destination)
 
         if result.get("status") != "processed":
@@ -1192,13 +1520,20 @@ def process_incoming_document(
                 "No text chunks could be created from this document."
             )
 
-        # Reuse existing FAISS indexing.
+        # Mark indexing as started before calling FAISS.
+        # If indexing fails partway through, retain the reservation
+        # rather than risk indexing duplicate chunks on retry.
+        indexing_started = True
+
         indexed_count = vector_store.add_chunks(chunks)
 
-        if indexed_count == 0:
+        if indexed_count <= 0:
             raise RuntimeError(
                 "Document chunks could not be indexed."
             )
+
+        # Mark the reservation complete after successful indexing.
+        mark_document_processed(db, reservation)
 
         logger.info(
             "WhatsApp document indexed successfully. "
@@ -1225,6 +1560,21 @@ def process_incoming_document(
             "WhatsApp document processing failed."
         )
 
+        # Release only reservations that this request created,
+        # and only when FAISS indexing has not started.
+        if (
+            reservation_created
+            and reservation is not None
+            and not indexing_started
+            and db is not None
+        ):
+            try:
+                release_document_reservation(db, reservation)
+            except Exception:
+                logger.exception(
+                    "Could not release WhatsApp document reservation."
+                )
+
         try:
             send_whatsapp_message(
                 sender,
@@ -1234,7 +1584,6 @@ def process_incoming_document(
                     "Please check the file format and try again."
                 ),
             )
-
         except Exception:
             logger.exception(
                 "Could not send document upload error response."
@@ -1242,6 +1591,9 @@ def process_incoming_document(
 
         return False
 
+    finally:
+        if db is not None:
+            db.close()
 
 
 def process_tracked_incoming_document(
@@ -1304,7 +1656,122 @@ def process_tracked_incoming_document(
         logger.exception(
             "Could not record WhatsApp document processing result."
         )
+# --------------------------------------------------
+# PROCESS INCOMING WHATSAPP AUDIO / VOICE NOTE
+# --------------------------------------------------
 
+def process_tracked_incoming_audio(
+    message_id: str,
+    sender: str,
+    media_id: str,
+    mime_type: str,
+    user_id: int,
+):
+    """
+    Download, transcribe, and process an incoming WhatsApp
+    audio message while tracking its processing status.
+
+    Once transcription succeeds, the encrypted retry payload
+    is converted to a text payload. Subsequent retries therefore
+    reuse the transcript instead of retranscribing the audio.
+    """
+
+    try:
+        update_whatsapp_message_status(
+            message_id,
+            "processing",
+        )
+    except Exception:
+        logger.exception(
+            "Could not mark WhatsApp audio as processing."
+        )
+        return
+
+    try:
+        # 1. Download the original audio from Meta.
+        audio_bytes = download_whatsapp_audio(
+            media_id=media_id,
+            mime_type=mime_type,
+        )
+
+        # 2. Normalize MIME type before sending it to Gemini.
+        normalized_mime_type = (
+            mime_type.split(";", 1)[0].strip().lower()
+        )
+
+        # 3. Transcribe the audio using the existing Gemini agent.
+        transcript = transcribe_whatsapp_audio(
+            audio_bytes=audio_bytes,
+            mime_type=normalized_mime_type,
+        )
+
+        transcript = transcript.strip()
+
+        if not transcript:
+            raise ValueError(
+                "No speech could be identified in the audio."
+            )
+
+        logger.info(
+            "WhatsApp audio transcription completed. "
+            "Message ID: %s, transcript characters: %s",
+            message_id,
+            len(transcript),
+        )
+
+        # 4. Save the transcript in the encrypted retry payload.
+        # This prevents unnecessary retranscription on future retries.
+        update_whatsapp_retry_payload(
+            message_id,
+            {
+                "type": "text",
+                "sender": sender,
+                "user_id": user_id,
+                "question": transcript,
+            },
+        )
+
+        # 5. Process the transcript like a normal text question.
+        success = process_incoming_message(
+            sender=sender,
+            question=transcript,
+            user_id=user_id,
+        )
+
+        error = (
+            None
+            if success
+            else "Transcribed audio question processing or reply delivery failed."
+        )
+
+    except Exception as exc:
+        logger.exception(
+            "WhatsApp audio processing failed. Message ID: %s",
+            message_id,
+        )
+
+        success = False
+        error = str(exc)
+
+    # 6. Record the processing result.
+    try:
+        if success:
+            update_whatsapp_message_status(
+                message_id,
+                "processed",
+            )
+        else:
+            update_whatsapp_message_status(
+                message_id,
+                "failed",
+                error=error,
+                increment_retry=True,
+            )
+
+    except Exception:
+        logger.exception(
+            "Could not record WhatsApp audio processing result."
+        )
 # --------------------------------------------------
 # PROCESS INCOMING WHATSAPP TEXT QUESTION
 # --------------------------------------------------
@@ -1652,6 +2119,77 @@ async def receive_webhook(
                         filename,
                         user_id,
                     )
+                
+                # 10. Handle audio and voice-note messages.
+                elif message_type == "audio":
+                    audio = message.get("audio", {})
+
+                    media_id = audio.get("id")
+                    mime_type = audio.get("mime_type", "")
+
+                    if not media_id or not mime_type:
+                        if not register_whatsapp_message(message_id):
+                            continue
+
+                        background_tasks.add_task(
+                            send_whatsapp_message,
+                            sender,
+                            (
+                                "I couldn't identify your audio message. "
+                                "Please record and send it again."
+                            ),
+                        )
+                        continue
+
+                    normalized_mime_type = (
+                        mime_type.split(";", 1)[0].strip().lower()
+                    )
+
+                    if normalized_mime_type not in SUPPORTED_AUDIO_TYPES:
+                        if not register_whatsapp_message(message_id):
+                            continue
+
+                        background_tasks.add_task(
+                            send_whatsapp_message,
+                            sender,
+                            (
+                                "Sorry, this audio format is not supported.\n\n"
+                                "Please send a voice note or audio file "
+                                "in OGG, MP3, MP4, AAC, AMR, WAV, "
+                                "WEBM, or FLAC format."
+                            ),
+                        )
+                        continue
+
+                    retry_payload = {
+                        "type": "audio",
+                        "sender": sender,
+                        "user_id": user_id,
+                        "media_id": media_id,
+                        "mime_type": mime_type,
+                    }
+
+                    if not register_whatsapp_message(
+                        message_id,
+                        retry_payload,
+                    ):
+                        continue
+
+                    logger.info(
+                        "Incoming WhatsApp audio message received "
+                        "from a linked account. Message ID: %s",
+                        message_id,
+                    )
+
+                    background_tasks.add_task(
+                        process_tracked_incoming_audio,
+                        message_id,
+                        sender,
+                        media_id,
+                        mime_type,
+                        user_id,
+                    )
+
 
                 # 10. Handle text questions.
                 elif message_type == "text":

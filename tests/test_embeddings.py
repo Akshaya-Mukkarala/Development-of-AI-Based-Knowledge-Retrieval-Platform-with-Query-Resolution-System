@@ -2,46 +2,30 @@
 import numpy as np
 import pytest
 
-from types import SimpleNamespace
-
 from backend.embeddings import embedding_service
 
 
-class FakeEmbeddingClient:
-    class Models:
-        def embed_content(self, model, contents, config):
-            if isinstance(contents, str):
-                texts = [contents]
-            else:
-                texts = contents
-
-            embeddings = []
-
-            for _ in texts:
-                vector = np.zeros(768, dtype=np.float32)
-                vector[0] = 3.0
-                vector[1] = 4.0
-
-                embeddings.append(
-                    SimpleNamespace(values=vector.tolist())
-                )
-
-            return SimpleNamespace(embeddings=embeddings)
-
-    def __init__(self):
-        self.models = self.Models()
-
-
 @pytest.fixture
-def mock_gemini(monkeypatch):
+def mock_cloudflare(monkeypatch):
+    def fake_embed_batch(texts):
+        vectors = []
+
+        for _ in texts:
+            vector = np.zeros(768, dtype=np.float32)
+            vector[0] = 3.0
+            vector[1] = 4.0
+            vectors.append(vector.tolist())
+
+        return vectors
+
     monkeypatch.setattr(
         embedding_service,
-        "get_embedding_client",
-        lambda: FakeEmbeddingClient(),
+        "_embed_batch",
+        fake_embed_batch,
     )
 
 
-def test_embeddings_return_normalized_vectors(mock_gemini):
+def test_embeddings_return_normalized_vectors(mock_cloudflare):
     service = embedding_service.EmbeddingService()
 
     vectors = service.embed_texts([
@@ -59,7 +43,7 @@ def test_embeddings_return_normalized_vectors(mock_gemini):
     )
 
 
-def test_query_embedding_returns_single_vector(mock_gemini):
+def test_query_embedding_returns_single_vector(mock_cloudflare):
     service = embedding_service.EmbeddingService()
 
     vector = service.embed_query(

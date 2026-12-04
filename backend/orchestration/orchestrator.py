@@ -25,6 +25,7 @@ retrieval_agent = RetrievalAgent()
 response_agent = ResponseAgent()
 clarification_agent = ClarificationAgent()
 memory_agent = MemoryAgent()
+structured_data_agent.set_response_agent(response_agent)
 
 
 # ---------------------------------------------------------
@@ -32,15 +33,17 @@ memory_agent = MemoryAgent()
 # ---------------------------------------------------------
 
 
+
 def is_structured_data_question(question: str) -> bool:
     """
-    Identify CSV analytics questions while keeping programming
-    and document-related questions on the RAG pipeline.
+    Identify CSV analytics and dataset overview questions
+    while keeping programming and document-related questions
+    on the RAG pipeline.
     """
 
     text = question.lower().strip()
 
-    # Programming and document context should use RAG.
+    # Programming and explicit document-context questions use RAG.
     document_context_patterns = [
         r"\bprogram\b",
         r"\bsource code\b",
@@ -50,7 +53,6 @@ def is_structured_data_question(question: str) -> bool:
         r"\bfunction call\b",
         r"\bfunction definition\b",
         r"\bcode\b",
-        r"\boutput\b",
         r"\bcompiler\b",
         r"\bexecute\b",
         r"\bpdf\b",
@@ -60,10 +62,7 @@ def is_structured_data_question(question: str) -> bool:
         r"\bgiven file\b",
     ]
 
-    if any(
-        re.search(pattern, text)
-        for pattern in document_context_patterns
-    ):
+    if any(re.search(pattern, text) for pattern in document_context_patterns):
         return False
 
     analytics_patterns = [
@@ -83,6 +82,25 @@ def is_structured_data_question(question: str) -> bool:
         r"\blowest\b",
         r"\bsmallest\b",
         r"\bsum\b",
+        r"\banaly[sz]e\b",
+        r"\banaly[sz]is\b",
+        r"\bstatistics?\b",
+        r"\bsummarize\b",
+        r"\bsummary\b",
+        r"\bdescribe\b",
+        r"\bdataset\b",
+        r"\bdataframe\b",
+        r"\bdistribution\b",
+        r"\bcorrelation\b",
+        r"\bcolumns?\b",
+        r"\brows?\b",
+        r"\binsights?\b",
+        r"\btrends?\b",
+        r"\bmedian\b",
+        r"\bpercentile\b",
+        r"\bquantile\b",
+        r"\bstandard deviation\b",
+        r"\bvariance\b",
     ]
 
     category_patterns = [
@@ -102,6 +120,7 @@ def is_structured_data_question(question: str) -> bool:
         any(re.search(pattern, text) for pattern in analytics_patterns)
         or any(re.search(pattern, text) for pattern in category_patterns)
     )
+
 
 
 # ---------------------------------------------------------
@@ -194,6 +213,7 @@ def save_conversation(
     question: str,
     answer: str,
     agents: dict,
+    document_id: str | None = None,
 ):
 
     if user_id is None or db is None:
@@ -207,6 +227,7 @@ def save_conversation(
             "user",
             question,
             db,
+            document_id=document_id,
         )
 
         memory_agent.save_message(
@@ -215,6 +236,7 @@ def save_conversation(
             "assistant",
             answer,
             db,
+            document_id=document_id,
         )
 
         agents["conversation_memory"]["status"] = "completed"
@@ -391,6 +413,7 @@ def answer_query(
             normalized,
             answer,
             agents,
+            document_id=document_id,
         )
 
         return {
@@ -408,7 +431,6 @@ def answer_query(
     # -----------------------------------------------------
     # Step 5: Structured Data Agent
     # -----------------------------------------------------
-
     if is_structured_data_question(normalized):
 
         agents["structured_data"]["status"] = "running"
@@ -512,6 +534,7 @@ def answer_query(
             normalized,
             answer,
             agents,
+            document_id=document_id,
         )
 
         # Return structured-data response.
@@ -580,6 +603,7 @@ def answer_query(
         normalized,
         response.get("answer", ""),
         agents,
+        document_id=document_id,
     )
 
     # -----------------------------------------------------

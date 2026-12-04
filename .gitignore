@@ -5,28 +5,65 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .venv/
+.venv*/
 venv/
+.venv312/
+*.egg-info/
+build/
+.coverage
+htmlcov/
+
+# Environment secrets & certificates
 .env
 .env.*
 !.env.example
-.venv312/
+*.pem
+*.key
+*.p12
+*.pfx
+
 # Frontend
 node_modules/
 frontend/dist/
+dist/
+.vite/
+*.tsbuildinfo
 
-# Local data, indexes, logs and generated files
+# Local data, databases, indexes, logs and generated files
 data/processed/*
 !data/processed/.gitkeep
+data/test/
+data/uploads/
 storage/*
 !storage/.gitkeep
+storage/avatars/
+storage/backups/
 *.faiss
 *.index
+*.npz
+*.npy
+*.pkl
+*.pickle
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
 *.log
+logs/
+*.tmp
+*.temp
+*.bak
 
 # OS/editor
 .DS_Store
 Thumbs.db
+Desktop.ini
 .vscode/
+.idea/
+*.swp
+*.swo
+*~
 
 # User-uploaded documents (keep local; do not commit)
 data/sample_documents/*

@@ -1,10 +1,9 @@
 
 import os
-import time
 import logging
 
 from google import genai
-from google.genai import types, errors
+from google.genai import types
 from openai import OpenAI
 
 
@@ -12,9 +11,11 @@ logger = logging.getLogger(__name__)
 
 
 class ResponseAgent:
-
     def __init__(self):
-        # Primary provider: Gemini
+        # --------------------------------------------------
+        # Gemini: Primary provider
+        # --------------------------------------------------
+
         self.model = os.getenv(
             "GEMINI_MODEL",
             "gemini-2.5-flash"
@@ -22,14 +23,27 @@ class ResponseAgent:
 
         gemini_api_key = os.getenv("GEMINI_API_KEY")
 
-        if not gemini_api_key:
-            raise RuntimeError(
-                "GEMINI_API_KEY is missing from environment."
+        self.client = None
+
+        if gemini_api_key:
+            self.client = genai.Client(
+                api_key=gemini_api_key,
+                http_options=types.HttpOptions(
+                    timeout=12000,
+                    retry_options=types.HttpRetryOptions(
+                        attempts=1
+                    ),
+                ),
+            )
+        else:
+            logger.warning(
+                "GEMINI_API_KEY missing. Gemini disabled."
             )
 
-        self.client = genai.Client(api_key=gemini_api_key)
+        # --------------------------------------------------
+        # Groq: Automatic fallback provider
+        # --------------------------------------------------
 
-        # Fallback provider: Groq
         self.groq_model = os.getenv(
             "GROQ_MODEL",
             "openai/gpt-oss-20b"
@@ -37,63 +51,64 @@ class ResponseAgent:
 
         groq_api_key = os.getenv("GROQ_API_KEY")
 
-        self.groq_client = (
-            OpenAI(
+        self.groq_client = None
+
+        if groq_api_key:
+            self.groq_client = OpenAI(
                 api_key=groq_api_key,
                 base_url="https://api.groq.com/openai/v1",
-                timeout=30.0,
+                timeout=15.0,
+                max_retries=0,
             )
-            if groq_api_key
-            else None
-        )
-
-        if not self.groq_client:
+        else:
             logger.warning(
-                "GROQ_API_KEY is missing. Groq fallback is disabled."
+                "GROQ_API_KEY missing. Groq fallback disabled."
             )
+
+        if not self.client and not self.groq_client:
+            raise RuntimeError(
+                "Neither Gemini nor Groq API is configured."
+            )
+
+    # ======================================================
+    # GEMINI GENERATION
+    # ======================================================
 
     def _generate_gemini(self, prompt, system_instruction):
-        # Retry temporary Gemini server failures.
-        for attempt in range(3):
-            try:
-                response = self.client.models.generate_content(
-                    model=self.model,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        system_instruction=system_instruction,
-                        temperature=0.2,
-                        max_output_tokens=1024,
-                    ),
-                )
 
-                answer = (response.text or "").strip()
+        if not self.client:
+            raise RuntimeError(
+                "Gemini client is unavailable."
+            )
 
-                if not answer:
-                    raise ValueError(
-                        "Gemini returned an empty response."
-                    )
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                temperature=0.2,
+                max_output_tokens=1024,
+            ),
+        )
 
-                return answer
+        answer = (response.text or "").strip()
 
-            except errors.ServerError:
-                if attempt == 2:
-                    raise
+        if not answer:
+            raise ValueError(
+                "Gemini returned an empty response."
+            )
 
-                wait_seconds = 2 ** (attempt + 1)
+        return answer
 
-                logger.warning(
-                    "Gemini server unavailable. "
-                    "Retrying in %s seconds (attempt %s/3).",
-                    wait_seconds,
-                    attempt + 1,
-                )
-
-                time.sleep(wait_seconds)
+    # ======================================================
+    # GROQ GENERATION
+    # ======================================================
 
     def _generate_groq(self, prompt, system_instruction):
+
         if not self.groq_client:
             raise RuntimeError(
-                "GROQ_API_KEY is missing. Groq fallback is unavailable."
+                "Groq client is unavailable."
             )
 
         response = self.groq_client.chat.completions.create(
@@ -123,6 +138,57 @@ class ResponseAgent:
 
         return answer
 
+    # ======================================================
+    # MAIN RESPONSE GENERATION
+    # ======================================================
+
+    def generate_text(self, prompt, system_instruction):
+        """
+        Generate text using Gemini first and Groq as fallback.
+        Reuses the existing configured provider clients.
+        """
+
+        errors = []
+
+        if self.client:
+            try:
+                return {
+                    "text": self._generate_gemini(
+                        prompt,
+                        system_instruction,
+                    ),
+                    "provider": "Gemini",
+                    "model": self.model,
+                }
+            except Exception as exc:
+                errors.append(f"Gemini: {exc}")
+                logger.warning(
+                    "Gemini planning failed; trying Groq: %s",
+                    exc,
+                )
+
+        if self.groq_client:
+            try:
+                return {
+                    "text": self._generate_groq(
+                        prompt,
+                        system_instruction,
+                    ),
+                    "provider": "Groq",
+                    "model": self.groq_model,
+                }
+            except Exception as exc:
+                errors.append(f"Groq: {exc}")
+
+        raise RuntimeError(
+            "All configured LLM providers failed. "
+            + " | ".join(errors)
+        )
+
+    # ======================================================
+    # DOCUMENT-GROUNDED RESPONSE
+    # ======================================================
+
     def respond(
         self,
         question: str,
@@ -132,6 +198,10 @@ class ResponseAgent:
 
         conversation_context = conversation_context or []
 
+        # --------------------------------------------------
+        # No relevant sources
+        # --------------------------------------------------
+
         if not sources:
             return {
                 "answer": (
@@ -140,14 +210,19 @@ class ResponseAgent:
                 ),
                 "sources": [],
                 "confidence": 0.0,
-                "model": self.model,
+                "model": None,
                 "provider": "Gemini",
             }
+
+        # --------------------------------------------------
+        # Prepare document context
+        # --------------------------------------------------
 
         context_parts = []
         source_metadata = []
 
         for index, source in enumerate(sources, start=1):
+
             citation = f"S{index}"
 
             context_parts.append(
@@ -164,13 +239,22 @@ class ResponseAgent:
                 "score": float(source.get("score", 0.0)),
             })
 
-        document_context = "\n\n".join(context_parts)[:12000]
+        document_context = "\n\n".join(
+            context_parts
+        )[:12000]
+
+        # --------------------------------------------------
+        # Prepare conversation history
+        # --------------------------------------------------
 
         history = []
 
         for message in conversation_context[-6:]:
+
             role = message.get("role", "")
-            content = str(message.get("content", "")).strip()
+            content = str(
+                message.get("content", "")
+            ).strip()
 
             if role in {"user", "assistant"} and content:
                 history.append(
@@ -181,6 +265,10 @@ class ResponseAgent:
             "\n".join(history)
             or "No previous conversation."
         )
+
+        # --------------------------------------------------
+        # Instructions
+        # --------------------------------------------------
 
         system_instruction = """
 You are an intelligent document-grounded AI assistant.
@@ -211,28 +299,61 @@ Use conversation history only to understand references.
 Include appropriate source citations.
 """
 
-        provider = "Gemini"
-        used_model = self.model
+        # --------------------------------------------------
+        # Provider selection and automatic fallback
+        # --------------------------------------------------
 
-        try:
-            # Attempt primary provider first.
+        answer = None
+        provider = None
+        used_model = None
+        generation_errors = []
+
+        # Try Gemini first.
+        if self.client:
             try:
+                logger.info(
+                    "Attempting response generation with Gemini."
+                )
+
                 answer = self._generate_gemini(
                     prompt,
-                    system_instruction
+                    system_instruction,
+                )
+
+                provider = "Gemini"
+                used_model = self.model
+
+                logger.info(
+                    "Gemini generated the response successfully."
                 )
 
             except Exception as gemini_error:
+
+                generation_errors.append(
+                    f"Gemini: {gemini_error}"
+                )
+
                 logger.warning(
-                    "Gemini failed. Switching to Groq fallback. "
+                    "Gemini failed. Switching to Groq immediately. "
                     "Error: %s",
                     gemini_error,
                 )
 
-                # Automatic fallback to Groq.
+        else:
+            generation_errors.append(
+                "Gemini: Client is not configured."
+            )
+
+        # Try Groq if Gemini failed or is unavailable.
+        if answer is None and self.groq_client:
+            try:
+                logger.info(
+                    "Attempting response generation with Groq."
+                )
+
                 answer = self._generate_groq(
                     prompt,
-                    system_instruction
+                    system_instruction,
                 )
 
                 provider = "Groq"
@@ -242,46 +363,72 @@ Include appropriate source citations.
                     "Groq fallback generated the response successfully."
                 )
 
-            source_lines = [
-                f"[{item['citation']}] "
-                f"{item['source']} "
-                f"(chunk: {item['chunk_id']})"
-                for item in source_metadata
-            ]
+            except Exception as groq_error:
 
-            answer += (
-                "\n\nSources:\n"
-                + "\n".join(source_lines)
+                generation_errors.append(
+                    f"Groq: {groq_error}"
+                )
+
+                logger.exception(
+                    "Groq fallback also failed: %s",
+                    groq_error,
+                )
+
+        elif answer is None:
+            generation_errors.append(
+                "Groq: Client is not configured."
             )
 
-            best_score = max(
-                (item["score"] for item in source_metadata),
-                default=0.0,
-            )
+        # --------------------------------------------------
+        # Both providers failed
+        # --------------------------------------------------
 
-            return {
-                "answer": answer,
-                "sources": source_metadata,
-                "confidence": round(
-                    max(0.0, min(1.0, best_score)), 4
-                ),
-                "model": used_model,
-                "provider": provider,
-            }
-
-        except Exception as exc:
-            logger.exception(
-                "Both Gemini and Groq response generation failed."
-            )
-
+        if answer is None:
             return {
                 "answer": (
-                    "Both Gemini and Groq could not generate "
-                    "an answer right now. Please try again shortly."
+                    "I could not generate an answer because "
+                    "both Gemini and Groq are currently unavailable. "
+                    "Please try again shortly."
                 ),
                 "sources": source_metadata,
                 "confidence": 0.0,
-                "generation_error": str(exc),
-                "model": used_model,
-                "provider": provider,
+                "generation_error": " | ".join(
+                    generation_errors
+                ),
+                "model": None,
+                "provider": "Gemini",
             }
+
+        # --------------------------------------------------
+        # Attach citations
+        # --------------------------------------------------
+
+        source_lines = [
+            f"[{item['citation']}] "
+            f"{item['source']} "
+            f"(chunk: {item['chunk_id']})"
+            for item in source_metadata
+        ]
+
+        answer += (
+            "\n\nSources:\n"
+            + "\n".join(source_lines)
+        )
+
+        best_score = max(
+            (
+                item["score"]
+                for item in source_metadata
+            ),
+            default=0.0,
+        )
+
+        return {
+            "answer": answer,
+            "sources": source_metadata,
+            "confidence": round(
+                max(0.0, min(1.0, best_score)), 4
+            ),
+            "model": used_model,
+            "provider": provider,
+        }

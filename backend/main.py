@@ -22,6 +22,7 @@ from backend.api.routes_query import router as query_router
 from backend.api.routes_history import router as history_router
 from backend.api.routes_feedback import router as feedback_router
 from backend.api.routes_analytics import router as analytics_router
+from backend.api.routes_profile import router as profile_router
 
 from backend.api.routes_whatsapp import (
     router as whatsapp_router,
@@ -210,6 +211,7 @@ app.include_router(query_router, prefix="/api")
 app.include_router(history_router, prefix="/api")
 app.include_router(feedback_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api")
+app.include_router(profile_router, prefix="/api")
 
 # WhatsApp webhook and authenticated routes.
 # Its router already defines the /api/whatsapp prefix.

@@ -17,8 +17,10 @@ STORAGE_DIR = Path(
 
 SAMPLE_DOCUMENTS_DIR = DATA_DIR / "sample_documents"
 PROCESSED_DIR = DATA_DIR / "processed"
+AVATARS_DIR = STORAGE_DIR / "avatars"
 
 MAX_UPLOAD_SIZE_MB = int(os.getenv("MAX_UPLOAD_SIZE_MB", "15"))
+MAX_AVATAR_SIZE_MB = 2
 
 ALLOWED_DOCUMENT_EXTENSIONS = {
     ".pdf",
@@ -28,6 +30,13 @@ ALLOWED_DOCUMENT_EXTENSIONS = {
     ".csv",
 }
 
+ALLOWED_AVATAR_EXTENSIONS = {
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+}
+
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "800"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "120"))
 
@@ -35,5 +44,6 @@ for directory in (
     SAMPLE_DOCUMENTS_DIR,
     PROCESSED_DIR,
     STORAGE_DIR,
+    AVATARS_DIR,
 ):
     directory.mkdir(parents=True, exist_ok=True)
