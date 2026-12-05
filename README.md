@@ -83,6 +83,8 @@ Initialized in `backend/orchestration/orchestrator.py`:
 
 ## System Architecture
 
+![IntelliQuery Implemented System Architecture](docs/architecture.png)
+
 ```mermaid
 flowchart TB
     subgraph Client["Frontend & External Channels"]
@@ -157,7 +159,13 @@ ai-query-resolution-system/
 ├── deploy/
 │   ├── aws/README.md           # AWS placeholder deployment note
 │   └── Dockerfile              # python:3.12-slim backend container definition
-├── docs/                       # Starter architecture, API contracts, and integration plan docs
+├── docs/                       # Architecture diagram, contracts, notebooks & Week 1 report
+│   ├── architecture.png        # Implemented IntelliQuery system architecture diagram
+│   ├── api_contracts.md
+│   ├── architecture.md
+│   ├── integration_plan.md
+│   ├── notebooks/              # Practice & reference notebooks (Python.ipynb, Sql.ipynb)
+│   └── reports/                # Week_1_Progress_Report.pdf
 ├── frontend/
 │   ├── index.html              # Responsive viewport & app shell HTML
 │   ├── package.json            # Frontend dependencies and Vite scripts
