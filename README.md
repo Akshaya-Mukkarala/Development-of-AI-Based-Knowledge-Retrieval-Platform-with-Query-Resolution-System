@@ -4,14 +4,6 @@ IntelliQuery is a full-stack document intelligence and structured data analytics
 
 **Live Render Backend API:** https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/ (`GET /health`, Swagger UI at `/docs`)
 
-## Live Demo Walkthrough
-
-<video src="docs/demo/intelliquery-demo.mp4" poster="docs/demo/demo-poster.png" controls autoplay muted loop playsinline width="100%"></video>
-
-[![Watch IntelliQuery Full Walkthrough Video](docs/demo/demo-poster.png)](https://github.com/Mukeshburdak/Development-of-AI-Based-Knowledge-Retrieval-Platform-with-Query-Resolution-System/raw/main/docs/demo/intelliquery-demo.mp4)
-
-> **Full Demo Video (10m 21s, MP4):** [Watch / Download `docs/demo/intelliquery-demo.mp4`](docs/demo/intelliquery-demo.mp4)
-
 ---
 
 ## Project Overview
@@ -167,12 +159,11 @@ ai-query-resolution-system/
 ├── deploy/
 │   ├── aws/README.md           # AWS placeholder deployment note
 │   └── Dockerfile              # python:3.12-slim backend container definition
-├── docs/                       # Architecture diagram, contracts, demo video, notebooks & Week 1 report
+├── docs/                       # Architecture diagram, contracts, notebooks & Week 1 report
 │   ├── architecture.png        # Implemented IntelliQuery system architecture diagram
 │   ├── api_contracts.md
 │   ├── architecture.md
 │   ├── integration_plan.md
-│   ├── demo/                   # Walkthrough recording & poster frame (intelliquery-demo.mp4, demo-poster.png)
 │   ├── notebooks/              # Practice & reference notebooks (Python.ipynb, Sql.ipynb)
 │   └── reports/                # Week_1_Progress_Report.pdf
 ├── frontend/
@@ -459,8 +450,7 @@ For Render or containerized cloud deployments:
 
 ## Screenshots
 
-- **Workspace & Document Indexing Preview:** [docs/demo/demo-poster.png](docs/demo/demo-poster.png)
-- **System Architecture Diagram:** [docs/architecture.png](docs/architecture.png)
+No screenshot image files are currently committed in this repository. UI verification screenshots are captured locally during QA outside version control.
 
 ---
 
