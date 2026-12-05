@@ -197,8 +197,8 @@ ai-query-resolution-system/
 
 ### 1. Clone the Repository
 ```powershell
-git clone https://github.com/Mukeshburdak/AI-Powered-Intelligent-Query-Resolution-System.git
-cd AI-Powered-Intelligent-Query-Resolution-System
+git clone https://github.com/Mukeshburdak/Development-of-AI-Based-Knowledge-Retrieval-Platform-with-Query-Resolution-System.git
+cd Development-of-AI-Based-Knowledge-Retrieval-Platform-with-Query-Resolution-System
 ```
 
 ### 2. Backend Environment
