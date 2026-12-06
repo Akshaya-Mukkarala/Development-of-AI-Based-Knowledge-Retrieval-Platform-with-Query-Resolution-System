@@ -4,6 +4,11 @@ IntelliQuery is a full-stack document intelligence and structured data analytics
 
 **Live Render Backend API:** https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/ (`GET /health`, Swagger UI at `/docs`)
 
+## 🎬 Live Project Demo
+
+https://github.com/user-attachments/assets/76c33cd6-14f2-4b58-84ea-77ede489294b
+
+
 ---
 
 ## Project Overview
