@@ -416,113 +416,169 @@ npm run build
 
 The generated static files are placed in `frontend/dist`.
 
-## API Guide
+## API Reference
 
-The interactive Swagger page at `/docs` lists request and response schemas for the running backend.
+IntelliQuery provides REST API endpoints for authentication, profile management, document processing, AI queries, analytics, conversations, and WhatsApp integration.
 
-### General
+**Access Types:**
+- **Public:** No authentication required.
+- **JWT:** Requires a valid user access token.
+- **Action Token:** Requires a temporary token generated during a specific authentication process.
+- **Meta Verification:** Used by Meta to verify the WhatsApp webhook.
 
-| Method | Endpoint | Access | Purpose |
+### 1. General API
+
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | `/` | Public | Basic service information |
-| GET | `/health` | Public | Service health check |
+| GET | `/` | Public | Displays basic API information |
+| GET | `/health` | Public | Checks whether the backend is running |
 
-### Authentication and Sessions
+### 2. Authentication and Session Management
 
-| Method | Endpoint | Access | Purpose |
+Handles account registration, login, password recovery, and session security.
+
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| POST | `/api/auth/signup` | Public | Create an account |
-| POST | `/api/auth/login` | Public | Sign in and receive a JWT |
-| GET | `/api/auth/me` | JWT | Read the current account |
-| POST | `/api/auth/sessions/revoke-all` | JWT | Revoke older sessions |
-| POST | `/api/auth/password/forgot/request` | Public | Request a password-reset OTP |
-| POST | `/api/auth/password/forgot/verify` | Public | Verify the reset OTP |
-| POST | `/api/auth/password/forgot/reset` | Action token | Set a replacement password |
-| POST | `/api/auth/password/change/request` | JWT | Request a password-change OTP |
-| POST | `/api/auth/password/change/verify` | JWT | Verify the change OTP |
-| POST | `/api/auth/password/change/confirm` | JWT + action token | Confirm the new password |
+| POST | `/api/auth/signup` | Public | Registers a new user |
+| POST | `/api/auth/login` | Public | Authenticates a user and returns a JWT |
+| GET | `/api/auth/me` | JWT | Retrieves the logged-in user's details |
+| POST | `/api/auth/sessions/revoke-all` | JWT | Revokes existing sessions |
+| POST | `/api/auth/password/forgot/request` | Public | Requests a password-reset OTP |
+| POST | `/api/auth/password/forgot/verify` | Public | Verifies the password-reset OTP |
+| POST | `/api/auth/password/forgot/reset` | Action Token | Resets the forgotten password |
+| POST | `/api/auth/password/change/request` | JWT | Requests an OTP to change the password |
+| POST | `/api/auth/password/change/verify` | JWT | Verifies the password-change OTP |
+| POST | `/api/auth/password/change/confirm` | JWT + Action Token | Confirms the new password |
 
-### Profile
+### 3. User Profile Management
 
-| Method | Endpoint | Access | Purpose |
+Allows users to manage their personal information, notification preferences, and profile image.
+
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | `/api/profile` | JWT | Read profile and notification settings |
-| PATCH | `/api/profile` | JWT | Update profile fields |
-| PATCH | `/api/profile/notifications` | JWT | Save notification preferences |
-| POST | `/api/profile/avatar` | JWT | Upload a profile image |
-| GET | `/api/profile/avatar` | JWT | Retrieve the account avatar |
-| DELETE | `/api/profile/avatar` | JWT | Remove the avatar |
+| GET | `/api/profile` | JWT | Retrieves profile details and notification settings |
+| PATCH | `/api/profile` | JWT | Updates profile information |
+| PATCH | `/api/profile/notifications` | JWT | Updates notification preferences |
+| POST | `/api/profile/avatar` | JWT | Uploads a profile image |
+| GET | `/api/profile/avatar` | JWT | Retrieves the profile image |
+| DELETE | `/api/profile/avatar` | JWT | Deletes the profile image |
 
-### Documents, Queries and Analytics
+### 4. Document Processing, AI Queries and Analytics
 
-| Method | Endpoint | Access | Purpose |
+Supports document uploads, document retrieval, AI-powered question answering, usage statistics, and feedback.
+
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| POST | `/api/upload` | JWT | Upload, process and index a document |
-| GET | `/api/documents` | JWT | List owned documents |
-| GET | `/api/documents/{document_id}` | JWT | Read document metadata |
-| DELETE | `/api/documents/{document_id}` | JWT | Delete an owned document and its index data |
-| POST | `/api/query` | JWT | Run the query workflow |
-| GET | `/api/analytics/summary` | JWT | Retrieve workspace usage counts |
-| POST | `/api/feedback` | JWT | Submit a query rating and optional comment |
+| POST | `/api/upload` | JWT | Uploads and processes a document for indexing |
+| GET | `/api/documents` | JWT | Lists the user's uploaded documents |
+| GET | `/api/documents/{document_id}` | JWT | Retrieves document information |
+| DELETE | `/api/documents/{document_id}` | JWT | Deletes a document and its associated index data |
+| POST | `/api/query` | JWT | Processes a question through the AI query workflow |
+| GET | `/api/analytics/summary` | JWT | Retrieves workspace usage statistics |
+| POST | `/api/feedback` | JWT | Submits a rating and optional feedback comment |
 
-### Conversations
+### 5. Conversation Management
 
-| Method | Endpoint | Access | Purpose |
+Allows users to create, view, rename, clear, and delete conversations.
+
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | `/api/conversations` | JWT | List conversations |
-| POST | `/api/conversations` | JWT | Create a conversation |
-| PATCH | `/api/conversations/{conversation_id}` | JWT | Rename a conversation |
-| POST | `/api/conversations/{conversation_id}/clear` | JWT | Clear its messages |
-| DELETE | `/api/conversations/{conversation_id}` | JWT | Delete a conversation |
-| GET | `/api/history/{conversation_id}` | JWT | Read conversation history |
+| GET | `/api/conversations` | JWT | Lists conversations |
+| POST | `/api/conversations` | JWT | Creates a new conversation |
+| PATCH | `/api/conversations/{conversation_id}` | JWT | Renames a conversation |
+| POST | `/api/conversations/{conversation_id}/clear` | JWT | Clears conversation messages |
+| DELETE | `/api/conversations/{conversation_id}` | JWT | Deletes a conversation |
+| GET | `/api/history/{conversation_id}` | JWT | Retrieves conversation history |
 
-### WhatsApp
+### 6. WhatsApp Integration
 
-| Method | Endpoint | Access | Purpose |
+Provides account linking, connection status, message retry management, and Meta webhook communication.
+
+| Method | Endpoint | Access | Description |
 |---|---|---|---|
-| GET | `/api/whatsapp/status` | JWT | Check connection and delivery status |
-| POST | `/api/whatsapp/link-code` | JWT | Generate an account-linking code |
-| DELETE | `/api/whatsapp/link` | JWT | Disconnect WhatsApp |
-| POST | `/api/whatsapp/retry/{message_id}` | JWT | Retry an eligible failed message |
-| DELETE | `/api/whatsapp/retry/{message_id}` | JWT | Dismiss a failed message |
-| GET | `/api/whatsapp/webhook` | Verify token | Meta webhook verification |
-| POST | `/api/whatsapp/webhook` | Meta signature | Receive WhatsApp events |
+| GET | `/api/whatsapp/status` | JWT | Checks WhatsApp connection and delivery status |
+| POST | `/api/whatsapp/link-code` | JWT | Generates an account-linking code |
+| DELETE | `/api/whatsapp/link` | JWT | Disconnects the WhatsApp account |
+| POST | `/api/whatsapp/retry/{message_id}` | JWT | Retries an eligible failed message |
+| DELETE | `/api/whatsapp/retry/{message_id}` | JWT | Dismisses a failed message |
+| GET | `/api/whatsapp/webhook` | Meta Verification | Verifies the Meta webhook |
+| POST | `/api/whatsapp/webhook` | Meta Signature | Receives WhatsApp events |
 
-## Environment Settings
+---
 
-The following table summarizes the main configuration keys. Keep actual secrets in your local `.env` file or hosting provider's secret manager.
+## Environment Configuration
 
-| Variable | What It Configures | Requirement |
+IntelliQuery uses environment variables to configure API credentials, AI services, database connections, file storage, authentication, and external integrations.
+
+Create a `.env` file in the appropriate backend configuration location and add the required values.
+
+**Important:** Never upload your actual `.env` file, API keys, passwords, or secret tokens to GitHub.
+
+### 1. Authentication and Security
+
+| Variable | Purpose | Requirement |
 |---|---|---|
-| `JWT_SECRET_KEY` | JWT signing and OTP fallback key | Required |
-| `OTP_SECRET_KEY` | Dedicated OTP HMAC key | Optional; falls back to JWT key |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account for embeddings | Required for RAG |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare API access | Required for RAG |
-| `GEMINI_API_KEY` | Gemini responses and transcription | Required unless Groq is configured for chat |
-| `GEMINI_MODEL` | Response-generation model | Optional; default `gemini-2.5-flash` |
-| `GEMINI_TRANSCRIPTION_MODEL` | Audio transcription model | Optional |
-| `GROQ_API_KEY` | Groq fallback access | Optional |
-| `GROQ_MODEL` | Groq model name | Optional |
-| `LLM_PROVIDER` | Informational provider setting | Optional |
-| `DATABASE_URL` | SQLAlchemy database connection | Optional; SQLite by default |
-| `CORS_ORIGINS` | Allowed frontend origins | Optional |
-| `APP_DATA_DIR` | Uploaded and processed file location | Optional |
-| `APP_STORAGE_DIR` | Database and vector-storage location | Optional |
-| `MAX_UPLOAD_SIZE_MB` | Upload size limit | Optional; default 15 |
-| `CHUNK_SIZE` | Text chunk length | Optional; default 800 |
-| `CHUNK_OVERLAP` | Overlap between chunks | Optional; default 120 |
-| `RETRIEVAL_MIN_SCORE` | Minimum retrieval score | Optional; default 0.30 |
-| `RESEND_API_KEY` | Email OTP provider key | Needed for email OTP |
-| `RESEND_FROM_EMAIL` | Verified sender address | Needed for email OTP |
-| `MSG91_AUTH_KEY` | SMS OTP provider key | Needed for SMS OTP |
-| `MSG91_OTP_TEMPLATE_ID` | Approved MSG91 template | Needed for SMS OTP |
-| `WHATSAPP_VERIFY_TOKEN` | Meta webhook verification | Needed for WhatsApp |
-| `WHATSAPP_ACCESS_TOKEN` | Meta Graph API access | Needed for WhatsApp |
-| `WHATSAPP_PHONE_NUMBER_ID` | WhatsApp Business number identifier | Needed for WhatsApp |
-| `WHATSAPP_APP_SECRET` | Webhook signature validation | Needed for signature checks |
-| `WHATSAPP_API_VERSION` | Meta Graph API version | Optional; default `v27.0` |
-| `WHATSAPP_RETRY_ENCRYPTION_KEY` | Fernet key for retry payloads | Optional |
-| `VITE_API_BASE_URL` | Backend URL used by the frontend | Optional; local API by default |
+| `JWT_SECRET_KEY` | Secures JWT tokens and provides the fallback OTP key | Required |
+| `OTP_SECRET_KEY` | Provides a separate secret for OTP security | Optional |
+
+### 2. AI Models and Embeddings
+
+| Variable | Purpose | Requirement |
+|---|---|---|
+| `CLOUDFLARE_ACCOUNT_ID` | Identifies the Cloudflare account used for embeddings | Required for RAG |
+| `CLOUDFLARE_API_TOKEN` | Authorizes Cloudflare embedding requests | Required for RAG |
+| `GEMINI_API_KEY` | Enables Gemini AI responses and transcription | Required unless Groq is configured for chat |
+| `GEMINI_MODEL` | Specifies the Gemini response model | Optional |
+| `GEMINI_TRANSCRIPTION_MODEL` | Specifies the audio transcription model | Optional |
+| `GROQ_API_KEY` | Enables Groq as an alternative AI provider | Optional |
+| `GROQ_MODEL` | Specifies the Groq model | Optional |
+| `LLM_PROVIDER` | Stores the configured AI provider setting | Optional |
+
+### 3. Database and File Storage
+
+| Variable | Purpose | Requirement |
+|---|---|---|
+| `DATABASE_URL` | Defines the SQLAlchemy database connection | Optional; SQLite is the default |
+| `APP_DATA_DIR` | Defines where uploaded and processed files are stored | Optional |
+| `APP_STORAGE_DIR` | Defines database and vector-storage locations | Optional |
+
+### 4. Frontend and Backend Communication
+
+| Variable | Purpose | Requirement |
+|---|---|---|
+| `CORS_ORIGINS` | Defines which frontend origins can access the backend | Optional |
+| `VITE_API_BASE_URL` | Specifies the backend API URL used by the frontend | Optional |
+
+### 5. Document Processing and Retrieval
+
+| Variable | Purpose | Default / Requirement |
+|---|---|---|
+| `MAX_UPLOAD_SIZE_MB` | Sets the maximum document upload size | 15 MB |
+| `CHUNK_SIZE` | Defines the number of characters in each text chunk | 800 |
+| `CHUNK_OVERLAP` | Defines the overlap between consecutive chunks | 120 |
+| `RETRIEVAL_MIN_SCORE` | Sets the minimum retrieval similarity score | 0.30 |
+
+### 6. Email and SMS OTP Services
+
+| Variable | Purpose | Requirement |
+|---|---|---|
+| `RESEND_API_KEY` | Connects the Resend email service | Required for Resend email OTP |
+| `RESEND_FROM_EMAIL` | Defines the verified sender email address | Required for Resend email OTP |
+| `MSG91_AUTH_KEY` | Authenticates requests to MSG91 | Required for MSG91 SMS OTP |
+| `MSG91_OTP_TEMPLATE_ID` | Identifies the approved SMS OTP template | Required for MSG91 SMS OTP |
+
+### 7. WhatsApp Business Integration
+
+| Variable | Purpose | Requirement |
+|---|---|---|
+| `WHATSAPP_VERIFY_TOKEN` | Verifies Meta webhook configuration | Required for webhook verification |
+| `WHATSAPP_ACCESS_TOKEN` | Authorizes WhatsApp Business API requests | Required |
+| `WHATSAPP_PHONE_NUMBER_ID` | Identifies the connected WhatsApp Business number | Required |
+| `WHATSAPP_APP_SECRET` | Validates incoming webhook signatures | Required for signature validation |
+| `WHATSAPP_API_VERSION` | Specifies the Meta Graph API version | Optional; default `v27.0` |
+| `WHATSAPP_RETRY_ENCRYPTION_KEY` | Encrypts stored WhatsApp retry payloads | Optional |
+
+**Configuration Note:** Optional variables use application defaults or fallback settings where supported. Set only the integrations you actually use. The exact required values depend on the selected service and deployment configuration.
 
 ## Quality Checks
 
