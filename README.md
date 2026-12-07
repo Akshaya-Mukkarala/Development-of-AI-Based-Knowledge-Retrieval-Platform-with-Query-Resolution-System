@@ -182,54 +182,9 @@ Formatted answer and table/chart data
 ```
 
 ### 3. System Architecture
-                  INTELLIQUERY SYSTEM
-                         |
-                         v
-                    USER INPUT
-                         |
-                         v
-              REACT + VITE FRONTEND
-                         |
-                         v
-                 FASTAPI BACKEND
-                         |
-                         v
-              MULTI-AGENT ORCHESTRATOR
-                         |
-       +-----------------+------------------+
-       |                 |                  |
-       v                 v                  v
-   QUERY AGENT     RETRIEVAL AGENT    CLARIFICATION AGENT
-       |                 |                  |
-       v                 v                  v
-  Query Analysis    FAISS Vector       Query Refinement
-                    Database
-       |
-       +-----------------+------------------+
-                         |
-          +--------------+--------------+
-          |              |              |
-          v              v              v
-      MEMORY AGENT  STRUCTURED DATA   RESPONSE AGENT
-                         AGENT
-          |              |              |
-          v              v              v
-      SQL DATABASE   PANDAS & NUMPY   GEMINI / GROQ
-                         |              |
-                         v              v
-                   CSV ANALYSIS    ANSWER GENERATION
-                         |              |
-                         +------+-------+
-                                |
-                                v
-                    GROUNDED RESPONSE
-                     WITH CITATIONS
-                                |
-                                v
-                       USER INTERFACE
-                                |
-                                v
-                          FINAL OUTPUT
+
+![IntelliQuery Screenshot](images/Architecture.png)
+
 
 The system follows a layered architecture in which the React frontend communicates with the FastAPI backend through HTTPS and REST API requests.
 
