@@ -34,9 +34,7 @@ IntelliQuery is a full-stack application built with **FastAPI** and **React + Vi
 
 ## Demo Video
 
-Watch the recorded IntelliQuery project demonstration:
-
-https://drive.google.com/file/d/1_PddJBJV5c8jQv0sm7hMz8eycNPOWEE-/view
+[▶ Watch IntelliQuery Demo](https://drive.google.com/file/d/1_PddJBJV5c8jQv0sm7hMz8eycNPOWEE-/view)
 
 ### Hosted Backend
 
