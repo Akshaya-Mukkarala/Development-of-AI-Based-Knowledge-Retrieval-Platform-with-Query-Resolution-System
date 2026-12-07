@@ -688,18 +688,6 @@ Some workflows require external credentials and service setup:
 - Add Alembic-based database migration management.
 - Expand deployment automation and operational monitoring.
 
-## Screenshots
-
-Add current application screenshots to a folder such as `docs/screenshots/`, then reference them below.
-
-```text
-docs/
-└── screenshots/
-    ├── overview.png
-    ├── chat-workspace.png
-    ├── document-library.png
-    └── analytics.png
-```
 
 
 ## License and Contributions
