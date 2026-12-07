@@ -183,7 +183,9 @@ Formatted answer and table/chart data
 
 ### 3. System Architecture
 
-![IntelliQuery Screenshot](images/Architecture.png)
+## System Architecture
+
+[🖼️ View System Architecture](https://drive.google.com/file/d/1Wl4SM2bQISUWZJQWFu8YCh7fbyn9Bgwq/view?usp=sharing)
 
 
 The system follows a layered architecture in which the React frontend communicates with the FastAPI backend through HTTPS and REST API requests.
