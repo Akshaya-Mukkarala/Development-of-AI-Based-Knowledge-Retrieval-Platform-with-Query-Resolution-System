@@ -28,10 +28,22 @@ IntelliQuery is a full-stack application built with **FastAPI** and **React + Vi
 ### Project Walkthrough
 
 
+## Demo
+
+### Project Walkthrough
+
+## Demo Video
+
 Watch the recorded IntelliQuery project demonstration:
 
-[▶ Watch the IntelliQuery Demo](https://drive.google.com/file/d/1_PddJBJV5c8jQv0sm7hMz8eycNPOWEE-/view?usp=sharing)
+[▶ Watch IntelliQuery Demo](https://drive.google.com/file/d/1_PddJBJV5c8jQv0sm7hMz8eycNPOWEE-/view)
 
+### Hosted Backend
+
+| Resource | Address |
+|---|---|
+| Backend Service | [Open Backend](https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/) |
+| Health Check | [Check API Health](https://ai-powered-intelligent-query-resolution-cgeo.onrender.com/health) |
 ### Hosted Backend
 
 | Resource | Address |
